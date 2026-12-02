@@ -69,7 +69,7 @@ Log in as `jsmith` and view `/messages/advising-notes`. Document whether the pay
 **What the difference is between DAST and manual testing:**
 Dynamic Application Security Testing (DAST) tools like ZAP interact with a running application from the outside — the same way an attacker would. ZAP sends a large library of known-bad inputs to every form and URL it discovers, then analyzes the responses for patterns that indicate vulnerabilities. It does not read your source code (that is SAST — Static Application Security Testing). ZAP's value is breadth: it can test hundreds of inputs per minute across every endpoint it finds, systematically. Its limitation is that it operates without understanding application logic — it cannot reason about multi-step flows, session context, or vulnerabilities that only appear under specific conditions. You will compare its findings to yours after the scan.
 
-Use ZAP's browser/proxy to log in to your local HTTPS app and configure an authenticated context/session for the protected pages. Accept the local certificate as needed. Confirm its spider reaches grades, messages, and advising notes before active scanning; an unauthenticated scan mainly sees the login page. Restrict scan scope to your local HuskyHub and back up test data first because active scanning can modify it. Start the authenticated scan and let it complete. Configure/test account lockout handling rather than assuming the scanner stays logged in indefinitely.
+Open ZAP. In the **Quick Start** tab, set the URL to `http://localhost` and click **Automated Scan**. Let it complete fully.
 
 Export the report: **Report → Generate Report → HTML**.
 
@@ -121,7 +121,7 @@ A Content Security Policy is an HTTP response header that tells the browser whic
 
 HuskyHub loads Bootstrap from `cdn.jsdelivr.net`, so the CSP must explicitly allow that external source for scripts and styles — otherwise the site will lose all styling. Add the following header in `nginx/default.conf` inside the HTTPS server block:
 
-> **Builds on Week 4.** This goes in the HTTPS (port 443) `server` block you created in Week 4. Complete Week 4 first; keep the HTTP redirect and add this header to the HTTPS response block.
+> **Builds on Week 3.** This goes in the HTTPS (port 443) `server` block you created in Week 3. If you have not enabled HTTPS yet, add the line to your port-80 `server` block instead.
 
 ```nginx
 add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://cdn.jsdelivr.net" always;
@@ -135,19 +135,13 @@ docker exec huskyhub-nginx nginx -s reload
 
 In Developer Tools → **Network**, click any request and verify the `Content-Security-Policy` header is present in the response headers.
 
-The message is already escaped by Step 6, so reopening it should **not** produce a CSP violation. Verify encoding by inspecting its text/DOM separately.
+Then confirm the policy actually blocks an injected script. Re-open the stored message from Step 1 (whose body is `<script>alert(document.cookie)</script>`). With CSP active, the browser refuses to run the inline script, and the **Console** tab shows a violation similar to:
 
-To test CSP itself without restoring the vulnerability, append a deliberate inline script element from the browser Console on your own page:
-
-```javascript
-const probe = document.createElement('script');
-probe.textContent = "alert('CSP verification')";
-document.body.appendChild(probe);
+```
+Refused to execute inline script because it violates the following Content Security Policy directive: "script-src 'self' https://cdn.jsdelivr.net".
 ```
 
-Record the Console violation naming script-src and the absence of the alert. Directly typing alert() in Developer Tools is privileged debugging and is not the same test. A blocked external fetch tests connection policy, not inline script execution.
-
-Check that Bootstrap resources still load. Existing inline style attributes and onclick confirmation handlers also conflict with this strict policy: move needed styles to local CSS and needed event handlers to local external JavaScript as part of your CSP exercise, preserving normal confirmations. Do not broadly allow unsafe-inline for scripts merely to hide violations. Document each legitimate UI check and any remaining policy issue.
+Before you added the CSP, that script executed and popped an alert; now it is blocked. That is the defense-in-depth payoff — the `| safe` XSS is still present in the markup, but the policy stops it from executing.
 
 ---
 
